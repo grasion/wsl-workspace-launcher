@@ -75,7 +75,7 @@ public partial class MainWindow
 
     // =============================================================== 커피 후원
 
-    private void CoffeeBanner_Click(object sender, MouseButtonEventArgs e)
+    private void CoffeeBanner_Click(object sender, RoutedEventArgs e)
     {
         try { CreateCoffeePopup().ShowDialog(); }
         catch (Exception ex)
