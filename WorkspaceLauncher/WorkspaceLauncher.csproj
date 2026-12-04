@@ -18,7 +18,7 @@
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
 
     <!-- 버전: 릴리스 시 -p:Version=x.y.z 로 덮어씀 -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>WSL</Product>
     <AssemblyTitle>WSL — Workspace Launcher</AssemblyTitle>
