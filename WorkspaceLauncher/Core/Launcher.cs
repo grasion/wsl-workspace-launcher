@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 
@@ -23,8 +23,13 @@ public static class Launcher
         switch (item.Kind)
         {
             case TargetKind.App:
+                // 앱 업데이트로 버전 폴더·스토어 앱 경로가 바뀌었어도 실행되도록 현재 경로로 변환
+                target = ExeResolver.Resolve(target);
+                if (target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(target) && !File.Exists(target))
+                    throw new FileNotFoundException($"프로그램이 없습니다 (업데이트·삭제됨?): {target}");
                 psi = new ProcessStartInfo(target) { Arguments = item.Arguments ?? "", UseShellExecute = true };
-                if (File.Exists(target) && Path.GetDirectoryName(target) is { } dir)
+                if (File.Exists(target) && !target.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase)
+                    && Path.GetDirectoryName(target) is { } dir)
                     psi.WorkingDirectory = dir;
                 break;
 
@@ -41,7 +46,7 @@ public static class Launcher
                 if (!isUrl && !File.Exists(target))
                     throw new FileNotFoundException($"파일이 없습니다: {target}");
                 // 캡처한 프로그램(예: EXCEL.EXE)으로 연다. 스토어 앱(WindowsApps)은 직접 실행이 안 되므로 연결 프로그램 사용
-                var app = Expand(item.BrowserPath);
+                var app = ExeResolver.Resolve(item.BrowserPath);
                 if (app.Length > 0 && File.Exists(app) && !app.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase))
                 {
                     try
@@ -59,7 +64,7 @@ public static class Launcher
             case TargetKind.Url:
                 if (!string.IsNullOrWhiteSpace(item.BrowserPath))
                 {
-                    var browser = Expand(item.BrowserPath);
+                    var browser = ExeResolver.Resolve(item.BrowserPath);
                     var name = Path.GetFileNameWithoutExtension(browser);
                     var newWindow = name.Equals("firefox", StringComparison.OrdinalIgnoreCase) ? "-new-window" : "--new-window";
                     var args = $"{item.Arguments} {newWindow}".Trim();

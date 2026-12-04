@@ -29,7 +29,7 @@
 | 실행 대기 | 실행 후 새 창(HWND)이 뜰 때까지 폴링 → 배치 → 잠시 후 재보정 (스플래시 교체 · 앱의 자체 위치 복원 대응) |
 | 테두리 보정 | `DwmGetWindowAttribute(EXTENDED_FRAME_BOUNDS)` 로 보이지 않는 테두리(~7px)를 계산해 픽셀 단위로 정확히 맞춤 |
 | 모니터 환경 감지 | 독 연결/해제 시 맞는 프로필을 알림으로 추천하거나 자동 전환. 해상도가 달라지면 상대 위치·비율로 변환 |
-| Windows 시작 시 실행 | 시작 시 적용할 레이아웃과 대기 시간 선택 |
+| Windows 시작 시 실행 | 시작 시 적용할 레이아웃과 대기 시간 선택. 작업 표시줄·모니터가 준비될 때까지 기다리고, 다른 시작 프로그램과 중복 실행하지 않으며, 약 1분간 늦게 뜨는 창을 다시 맞춤 |
 | 트레이 / 단축키 | 트레이 상주, 우클릭으로 프로필 적용, 전역 단축키 |
 | 기타 | 바탕화면 바로가기(`--apply "프로필명"`), 다시 캡처(입력한 URL·인자 유지), 선택 항목만 적용, 현재 창 위치로 갱신 |
 
@@ -59,7 +59,7 @@ dotnet build WorkspaceLauncher
 
 설치된 WSL 은 새 Release 를 감지해 스스로 업데이트합니다.
 
-데이터: `%APPDATA%\WorkspaceLauncher\profiles.json` · 오류 로그: 같은 폴더의 `error.log`
+데이터: `%APPDATA%\WorkspaceLauncher\profiles.json` · 적용 기록: 같은 폴더의 `apply.log` (Windows 시작 시 적용 결과 포함) · 오류 로그: `error.log`
 
 ---
 

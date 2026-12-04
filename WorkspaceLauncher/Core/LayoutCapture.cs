@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -134,7 +134,7 @@ public static class LayoutCapture
         if (WindowEnumerator.BrowserProcesses.Contains(w.ProcessName))
         {
             item.Kind = TargetKind.Url;
-            item.BrowserPath = w.ProcessPath;
+            item.BrowserPath = ExeResolver.Stabilize(w.ProcessPath);
             item.Name = $"🌐 {StripAppSuffix(w.Title)}";
             return item;
         }
@@ -158,14 +158,14 @@ public static class LayoutCapture
             {
                 item.Kind = TargetKind.File;
                 item.Target = doc;
-                item.BrowserPath = w.ProcessPath;   // 열 프로그램
+                item.BrowserPath = ExeResolver.Stabilize(w.ProcessPath);   // 열 프로그램
                 item.Name = "📄 " + DocumentResolver.DisplayName(doc);
                 return item;
             }
         }
 
         item.Kind = TargetKind.App;
-        item.Target = w.ProcessPath;
+        item.Target = ExeResolver.Stabilize(w.ProcessPath);   // 업데이트로 바뀌지 않는 경로로
         item.Name = FriendlyName(w);
         return item;
     }

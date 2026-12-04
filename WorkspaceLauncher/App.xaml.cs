@@ -201,9 +201,12 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Windows 시작 시 선택된 레이아웃을, 다른 시작 프로그램이 뜰 시간을 준 뒤 적용</summary>
+    /// <summary>Windows 시작 시 선택된 레이아웃을, 바탕화면·모니터가 준비되고 다른 시작 프로그램이 뜰 시간을 준 뒤 적용</summary>
     private async Task ApplyStartupProfileAsync(Profile profile)
     {
+        ApplyLog.Write($"Windows 시작 — 시작 레이아웃 '{profile.Name}' 적용 준비 (부팅 후 {Environment.TickCount64 / 1000}초)");
+        await WaitForDesktopReadyAsync(profile);
+
         int delay = Math.Clamp(Store.Data.Settings.StartupDelaySec, 0, 300);
         if (delay > 0)
         {
@@ -211,7 +214,27 @@ public partial class App : Application
             await Task.Delay(TimeSpan.FromSeconds(delay));
         }
         if (_exiting) return;
-        await ApplyProfileAsync(profile);
+        await ApplyProfileAsync(profile, startup: true);
+    }
+
+    /// <summary>
+    /// 작업 표시줄(탐색기 셸)이 뜨고, 프로필을 저장할 때와 같은 모니터 구성이 잡힐 때까지 기다린다.
+    /// 부팅 직후엔 보조 모니터가 늦게 인식되어 창이 엉뚱한 모니터로 가는 경우가 있다.
+    /// </summary>
+    private async Task WaitForDesktopReadyAsync(Profile profile)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        bool shell = false, monitorsOk = false;
+        while (!_exiting && sw.Elapsed.TotalSeconds < 60)
+        {
+            shell = Native.NativeMethods.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero;
+            monitorsOk = string.IsNullOrEmpty(profile.MonitorSignature) || CurrentSignature() == profile.MonitorSignature;
+            if (shell && monitorsOk) break;
+            SetStatus("Windows 시작 — 바탕화면/모니터 준비 대기 중...");
+            await Task.Delay(1000);
+        }
+        ApplyLog.Write($"  준비 확인 {sw.Elapsed.TotalSeconds:0}초 — 작업표시줄 {(shell ? "OK" : "없음")}, 모니터 " +
+                       (monitorsOk ? "OK" : $"저장 당시와 다름 (현재 [{CurrentSignature()}], 저장 [{profile.MonitorSignature}])"));
     }
 
     private static string? GetArgValue(string[] args, string name)
@@ -229,16 +252,40 @@ public partial class App : Application
 
     // ------------------------------------------------------------------ 적용
 
-    public async Task ApplyProfileAsync(Profile profile)
+    private int _applyGeneration;
+
+    /// <param name="startup">Windows 시작 시 자동 적용 — 대기 시간을 늘리고, 늦게 뜨거나 위치를 스스로 되돌리는 앱을 1분여 동안 다시 맞춘다</param>
+    public async Task ApplyProfileAsync(Profile profile, bool startup = false)
     {
         if (IsApplying) { SetStatus("다른 레이아웃을 적용하는 중입니다. 잠시 후 다시 시도하세요."); return; }
         IsApplying = true;
+        int generation = ++_applyGeneration;
         _tray?.SetBusy(true, $"'{profile.Name}' 적용 중");
         SetStatus($"'{profile.Name}' 적용 중...");
         try
         {
-            var restorer = new LayoutRestorer { LaunchTimeoutSec = Math.Clamp(Store.Data.Settings.LaunchTimeoutSec, 3, 120) };
+            int timeout = Math.Clamp(Store.Data.Settings.LaunchTimeoutSec, 3, 120);
+            if (startup) timeout = Math.Max(timeout, 60);   // 부팅 직후엔 프로그램이 느리게 뜬다
+            var restorer = new LayoutRestorer { LaunchTimeoutSec = timeout, StartingGraceSec = startup ? 25 : 15 };
             var report = await restorer.ApplyAsync(profile, new Progress<string>(SetStatus));
+
+            if (startup)
+            {
+                // 늦게 뜬 시작 프로그램, 뒤늦게 자기 창 위치를 복원하는 앱(엑셀·브라우저·Teams 등) 대응
+                // 이 동안에도 사용자가 다른 레이아웃을 적용할 수 있게 잠금은 푼다
+                IsApplying = false;
+                _tray?.SetBusy(false);
+                SetStatus($"'{profile.Name}' 적용 — {report.Summary} · 늦게 뜨는 창 확인 중...");
+                foreach (int wait in new[] { 3, 5, 10, 15, 25 })
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(wait));
+                    if (_exiting || generation != _applyGeneration) break;   // 그 사이 다른 레이아웃을 적용했으면 중단
+                    restorer.Realign(profile, report);
+                }
+                ApplyLog.Write($"시작 재정렬 끝 '{profile.Name}' — {report.Summary}");
+                if (generation != _applyGeneration) return;   // 다른 적용이 진행 중 — 상태 표시는 그쪽에 맡김
+            }
+
             SetStatus($"'{profile.Name}' 적용 완료 — {report.Summary}");
             if (report.Problems.Count > 0)
             {
@@ -248,13 +295,17 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            ApplyLog.Write($"적용 실패 '{profile.Name}': {ex}");
             SetStatus($"적용 실패: {ex.Message}");
             _tray?.ShowBalloon("적용 실패", ex.Message, warning: true);
         }
         finally
         {
-            IsApplying = false;
-            _tray?.SetBusy(false);
+            if (generation == _applyGeneration)
+            {
+                IsApplying = false;
+                _tray?.SetBusy(false);
+            }
         }
     }
 
